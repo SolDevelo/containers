@@ -8,13 +8,13 @@ ARG DOWNLOADS_URL="https://downloads.bitnami.com/files/stacksmith"
 ARG TARGETARCH
 
 LABEL org.opencontainers.image.base.name="docker.io/bitnami/minideb:bookworm" \
-      org.opencontainers.image.created="2026-11-11T09:13:21Z" \
+      org.opencontainers.image.created="2026-11-30T20:53:59Z" \
       org.opencontainers.image.description="kubectl container image packaged by SolDevelo, based on Bitnami's work" \
       org.opencontainers.image.documentation="https://github.com/soldevelo/containers/tree/main/soldevelo/kubectl/README.md" \
       org.opencontainers.image.source="https://github.com/soldevelo/containers/tree/main/soldevelo/kubectl" \
       org.opencontainers.image.title="kubectl" \
       org.opencontainers.image.vendor="SolDevelo" \
-      org.opencontainers.image.version="1.37.2"
+      org.opencontainers.image.version="1.37.3"
 
 ENV HOME="/" \
     OS_ARCH="${TARGETARCH:-amd64}" \
@@ -30,7 +30,7 @@ RUN --mount=type=secret,id=downloads_url,env=SECRET_DOWNLOADS_URL \
     mkdir -p /tmp/bitnami/pkg/cache/ ; cd /tmp/bitnami/pkg/cache/ || exit 1 ; \
     COMPONENTS=( \
       "yq-4.54.3-1-linux-${OS_ARCH}-debian-12" \
-      "kubectl-1.37.2-1-linux-${OS_ARCH}-debian-12" \
+      "kubectl-1.37.3-0-linux-${OS_ARCH}-debian-12" \
     ) ; \
     for COMPONENT in "${COMPONENTS[@]}"; do \
       if [ ! -f "${COMPONENT}.tar.gz" ]; then \
@@ -48,9 +48,9 @@ RUN mkdir /.kube && chmod g+rwX /.kube
 RUN find / -perm /6000 -type f -exec chmod a-s {} \; || true
 RUN uninstall_packages curl
 
-ENV APP_VERSION="1.37.2" \
+ENV APP_VERSION="1.37.3" \
     BITNAMI_APP_NAME="kubectl" \
-    IMAGE_REVISION="3" \
+    IMAGE_REVISION="2" \
     PATH="/opt/bitnami/common/bin:/opt/bitnami/kubectl/bin:$PATH"
 
 USER 1001
