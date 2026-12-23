@@ -1,0 +1,17 @@
+# Upstream (bitnami/containers) commit each image was last synced to.
+# Used by sync-upstream.sh as the 3-way merge ancestor and updated by its apply mode.
+soldevelo/jmx-exporter/1/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/kafka/4.3/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/kubectl/1.37/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/mariadb/13.1/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/mongodb/9.0/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/os-shell/12/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/pgpool/4/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/postgres-exporter/0/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/postgresql-repmgr/18/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/postgresql/18/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/prometheus/3.15/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/rabbitmq/4.3/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/redis/8.10/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/schema-registry/8.3/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6
+soldevelo/zookeeper/3.9/debian-12 045ca5c5e1faca2511242b84dee22f2f59d47ca6

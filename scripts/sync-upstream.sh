@@ -19,6 +19,11 @@
 #       our file not upstream  - kept as-is (our intentional addition)
 #       stale .sha256 in checksums/ - removed only when upstream still has a checksums dir
 #   tags-info.yaml             - patch version updated; revision reset to 0
+#
+# The 3-way merge ancestor is the upstream commit an image was last synced to,
+# recorded per image in scripts/upstream-sync-base.txt and updated by apply mode.
+# When adding a new image by hand, add a line with the upstream commit it was
+# copied from; without one, differing files are flagged for manual review.
 
 set -euo pipefail
 trap 'echo "ERROR: sync-upstream.sh failed at line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
@@ -29,8 +34,7 @@ cd "$REPO_ROOT"
 MODE="${1:-diff}"
 BITNAMI_REMOTE="bitnami"
 BITNAMI_REPO="https://github.com/bitnami/containers.git"
-HISTORY_DEEPEN_LEVEL=0
-IS_SHALLOW_REPOSITORY=$(git rev-parse --is-shallow-repository 2>/dev/null || echo true)
+SYNC_BASE_FILE="scripts/upstream-sync-base.txt"
 
 # ---------------------------------------------------------------------------
 # Python script: merge upstream file while preserving our leading comment header.
@@ -464,54 +468,47 @@ discover_local_dirs() {
 upstream_of() { echo "$1" | sed 's|^soldevelo/|bitnami/|'; }
 
 # ---------------------------------------------------------------------------
-# Helper: get the previous commit SHA for a path in upstream history.
-# If shallow history is insufficient, deepen once and retry.
+# Helper: print the upstream commit this image was last synced to, or nothing
+# when it is not recorded or cannot be fetched. This must be the merge ancestor:
+# with a newer commit, upstream changes made between the last sync and that
+# commit look like our own edits and are silently dropped.
+# Only the SHA goes to stdout (callers capture it); messages go to stderr.
 # ---------------------------------------------------------------------------
-prev_upstream_sha_for_path() {
-  local path="$1"
-  local prev_sha=""
-  local log_out=""
-  local rc=0
-
-  # Helper closure: query "previous" upstream SHA for this path.
-  _query_prev_sha() {
-    git log --oneline -n 2 "remotes/${BITNAMI_REMOTE}/main" -- "$path" 2>&1
-  }
-
-  # Initial attempt, with one retry if git reports shallow metadata race.
-  log_out=$(_query_prev_sha) || rc=$?
-  if [[ $rc -ne 0 ]] && echo "$log_out" | grep -q "shallow file has changed since we read it"; then
-    rc=0
-    log_out=$(_query_prev_sha) || rc=$?
-  fi
-  if [[ $rc -eq 0 ]]; then
-    prev_sha=$(echo "$log_out" | awk 'NR==2{print $1}')
+sync_base_of() {
+  local local_dir="$1" sha
+  sha=$(awk -v d="$local_dir" '$1 == d {print $2}' "$SYNC_BASE_FILE" 2>/dev/null || true)
+  if [[ -z "$sha" ]]; then
+    echo "   ! no sync base recorded for ${local_dir} in ${SYNC_BASE_FILE}" >&2
+    return 0
   fi
 
-  # Progressive deepening: only when needed for this path.
-  while [[ -z "$prev_sha" && "$HISTORY_DEEPEN_LEVEL" -lt 3 ]]; do
-    HISTORY_DEEPEN_LEVEL=$((HISTORY_DEEPEN_LEVEL + 1))
-    case "$HISTORY_DEEPEN_LEVEL" in
-      1) deepen_by=2000 ;;
-      2) deepen_by=5000 ;;
-      3) deepen_by=10000 ;;
-    esac
-
-    echo "   Deepening ${BITNAMI_REMOTE}/main history by ${deepen_by} (path: ${path})..."
-    git fetch "${BITNAMI_REMOTE}" main --deepen="${deepen_by}" --quiet || true
-
-    rc=0
-    log_out=$(_query_prev_sha) || rc=$?
-    if [[ $rc -ne 0 ]] && echo "$log_out" | grep -q "shallow file has changed since we read it"; then
-      rc=0
-      log_out=$(_query_prev_sha) || rc=$?
+  if ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+    # Older than the fetched history. Use --depth only in a repository that is
+    # already shallow, as it would turn a full clone into a shallow one.
+    local depth=()
+    [[ "$(git rev-parse --is-shallow-repository)" == "true" ]] && depth=(--depth=1)
+    if ! git fetch "$BITNAMI_REMOTE" "$sha" "${depth[@]}" --quiet >&2; then
+      echo "   ! could not fetch sync base ${sha} for ${local_dir}" >&2
+      return 0
     fi
-    if [[ $rc -eq 0 ]]; then
-      prev_sha=$(echo "$log_out" | awk 'NR==2{print $1}')
-    fi
-  done
+  fi
+  echo "$sha"
+}
 
-  echo "$prev_sha"
+# ---------------------------------------------------------------------------
+# Helper: record the upstream commit an image has just been synced to.
+# ---------------------------------------------------------------------------
+record_sync_base() {
+  local local_dir="$1" sha="$2" tmp
+  tmp=$(mktemp)
+  { grep '^#' "$SYNC_BASE_FILE" 2>/dev/null || true
+    { awk -v d="$local_dir" '!/^#/ && NF && $1 != d' "$SYNC_BASE_FILE" 2>/dev/null || true
+      echo "${local_dir} ${sha}"
+    } | LC_ALL=C sort
+  } > "$tmp"
+  cat "$tmp" > "$SYNC_BASE_FILE"
+  rm -f "$tmp"
+  git add "$SYNC_BASE_FILE"
 }
 
 # ---------------------------------------------------------------------------
@@ -535,6 +532,7 @@ sync_mode() {
 #   - Functional diff         - attempt 3-way merge; add to MANUAL_REVIEW list on conflict
 #   - Our file, not upstream  - keep as-is (our intentional addition)
 # Usage: sync_subdir <upstream_dir> <local_dir> <subdir_name>
+# Reads: global SYNC_BASE (upstream commit used as the 3-way merge ancestor).
 # Sets: appends to global MANUAL_REVIEW array on functional conflicts.
 # ---------------------------------------------------------------------------
 sync_subdir() {
@@ -604,16 +602,14 @@ sync_subdir() {
       git add "$our_file"
       echo "     ~ header-merged: $rel"
     else
-      # Functional difference - attempt 3-way merge using upstream git history.
+      # Functional difference - attempt 3-way merge against the last synced upstream version.
       # If no ancestor is available or merge has conflicts, keep ours and flag for review.
-      local prev_sha ancestor_tmp ancestor_stripped_f
-      prev_sha=$(prev_upstream_sha_for_path "${upstream_dir}/${rel}")
-
+      local ancestor_tmp ancestor_stripped_f
       ancestor_tmp=$(mktemp)
       ancestor_stripped_f=$(mktemp)
 
-      if [[ -n "$prev_sha" ]]; then
-        git show "${prev_sha}:${upstream_dir}/${rel}" > "$ancestor_tmp" 2>/dev/null || true
+      if [[ -n "$SYNC_BASE" ]]; then
+        git show "${SYNC_BASE}:${upstream_dir}/${rel}" > "$ancestor_tmp" 2>/dev/null || true
       fi
       if [[ -s "$ancestor_tmp" ]]; then
         if ! python3 -c "$STRIP_HEADER_PY" "$ancestor_tmp" > "$ancestor_stripped_f" 2>/dev/null; then
@@ -702,22 +698,7 @@ sync_subdir() {
 
         rm -f "$our_stripped_f" "$upstream_stripped_f" "$merge_tmp"
       else
-        # No ancestor found in shallow history even after deepening.
-        # Conservative policy for shallow repos: always manual review.
-        # Optimization for full-history clones: manual review only when upstream
-        # history shows multiple revisions for this path.
-        local should_review=1
-        local upstream_revisions=0
-
-        if [[ "$IS_SHALLOW_REPOSITORY" != "true" ]]; then
-          upstream_revisions=$(git log --oneline -n 2 \
-            "remotes/${BITNAMI_REMOTE}/main" -- "${upstream_dir}/${rel}" 2>/dev/null \
-            | wc -l | tr -d '[:space:]')
-          if [[ "${upstream_revisions:-0}" -lt 2 ]]; then
-            should_review=0
-          fi
-        fi
-
+        # No ancestor: sync base not recorded, or the file did not exist upstream then.
         if [[ "$(basename "$rel")" == "libbitnami.sh" ]]; then
           local result_tmp
           result_tmp=$(mktemp)
@@ -726,11 +707,7 @@ sync_subdir() {
             mv "${result_tmp}.patched" "$our_file"
             sync_mode "$upstream_file" "$our_file"
             git add "$our_file"
-            if [[ "$should_review" -eq 1 ]]; then
-              echo "     ~ no ancestor fallback merged upstream and preserved welcome function: $rel"
-            else
-              echo "     ~ no ancestor fallback merged upstream and preserved welcome function (full history: no manual review): $rel"
-            fi
+            echo "     ~ no ancestor fallback merged upstream and preserved welcome function: $rel"
           else
             MANUAL_REVIEW+=("${local_dir}/${rel}")
             echo "     ! no ancestor; kept ours (manual review needed): $rel"
@@ -738,13 +715,9 @@ sync_subdir() {
           fi
           rm -f "$result_tmp" "${result_tmp}.patched"
         else
-          if [[ "$should_review" -eq 1 ]]; then
-            MANUAL_REVIEW+=("${local_dir}/${rel}")
-            echo "     ! no ancestor; kept ours (manual review needed): $rel"
-            echo "       upstream diff: git diff remotes/${BITNAMI_REMOTE}/main:${upstream_dir}/${rel} -- ${our_file}"
-          else
-            echo "     ~ no ancestor; kept ours (full history and no upstream revision signal): $rel"
-          fi
+          MANUAL_REVIEW+=("${local_dir}/${rel}")
+          echo "     ! no ancestor; kept ours (manual review needed): $rel"
+          echo "       upstream diff: git diff remotes/${BITNAMI_REMOTE}/main:${upstream_dir}/${rel} -- ${our_file}"
         fi
       fi
 
@@ -814,8 +787,7 @@ fi
 # Fetching multiple times at different depths corrupts git's shallow file.
 if ! git rev-parse "remotes/${BITNAMI_REMOTE}/main" &>/dev/null 2>&1; then
   echo "Fetching ${BITNAMI_REMOTE}/main..."
-  # depth=10000 gives enough history to find the previous upstream version of any recently-changed
-  # file across the large bitnami monorepo, which is required for the 3-way merge below.
+  # Deep enough to normally contain every recorded sync base; older ones are fetched on demand.
   git fetch "${BITNAMI_REMOTE}" main --depth=10000 --quiet
 else
   echo "Using existing ${BITNAMI_REMOTE}/main"
@@ -896,6 +868,7 @@ git checkout -b "$BRANCH"
 echo ""
 
 MANUAL_REVIEW=()
+UPSTREAM_HEAD=$(git rev-parse "remotes/${BITNAMI_REMOTE}/main")
 
 for local_dir in "${CHANGED[@]}"; do
   upstream_dir=$(upstream_of "$local_dir")
@@ -909,8 +882,9 @@ for local_dir in "${CHANGED[@]}"; do
   fi
 
   echo "[sync] ${local_dir}"
+  SYNC_BASE=$(sync_base_of "$local_dir")
 
-  # -- Dockerfile: 3-way merge with upstream-history ancestor -----------------
+  # -- Dockerfile: 3-way merge with the last synced upstream version as ancestor --
   # Keeps our header + selected OCI labels while still preserving our functional
   # additions. If no ancestor or merge conflicts occur, fall back to upstream body.
   echo "   Merging Dockerfile..."
@@ -924,9 +898,8 @@ for local_dir in "${CHANGED[@]}"; do
   norm_tmp=$(mktemp)
   git show "remotes/${BITNAMI_REMOTE}/main:${upstream_dir}/Dockerfile" > "$upstream_df"
 
-  prev_df_sha=$(prev_upstream_sha_for_path "${upstream_dir}/Dockerfile")
-  if [[ -n "$prev_df_sha" ]]; then
-    git show "${prev_df_sha}:${upstream_dir}/Dockerfile" > "$ancestor_df" 2>/dev/null || true
+  if [[ -n "$SYNC_BASE" ]]; then
+    git show "${SYNC_BASE}:${upstream_dir}/Dockerfile" > "$ancestor_df" 2>/dev/null || true
   fi
 
   if [[ -s "$ancestor_df" ]]; then
@@ -997,6 +970,7 @@ for local_dir in "${CHANGED[@]}"; do
   fi
 
   # If nothing changed for this image after merge steps, skip tags-info update.
+  # The recorded sync base stays too: an older ancestor is still a correct one.
   if git diff --quiet -- "$local_dir" && git diff --cached --quiet -- "$local_dir"; then
     echo "   No effective changes detected; skipping tags-info.yaml"
     echo ""
@@ -1024,6 +998,8 @@ for local_dir in "${CHANGED[@]}"; do
     fi
     git add "$TAGS_FILE"
   fi
+
+  record_sync_base "$local_dir" "$UPSTREAM_HEAD"
 
   echo ""
 done

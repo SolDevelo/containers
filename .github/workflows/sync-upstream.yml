@@ -30,7 +30,8 @@ jobs:
       - name: Add bitnami remote and fetch
         run: |
           git remote add bitnami https://github.com/bitnami/containers.git || true
-          # Use deeper history to reduce no-ancestor fallbacks in 3-way merges.
+          # Deep enough to normally contain the commits in scripts/upstream-sync-base.txt;
+          # the script fetches older ones itself.
           # Fetch once here; the script detects the ref and skips its own fetch.
           git fetch bitnami main --depth=2000 --quiet
 
