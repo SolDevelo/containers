@@ -274,12 +274,16 @@ jobs:
           IMAGE_NAME="${{ steps.info.outputs.image_name }}"
           SRC="ghcr.io/${{ steps.info.outputs.ghcr_owner }}/${IMAGE_NAME}:build-${{ steps.info.outputs.slug }}-${{ github.run_id }}"
 
-          # Install crane
-          CRANE_VERSION=$(curl -sSfL https://api.github.com/repos/google/go-containerregistry/releases/latest \
-            | grep '"tag_name"' | grep -oE 'v[0-9.]+')
-          curl -sSfL "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz" \
-            | tar -xz crane
-          sudo mv crane /usr/local/bin/crane
+          # Install crane. Pinned: looking up the latest release calls the GitHub API, which
+          # rejects unauthenticated requests over its rate limit (403) and fails the publish.
+          # To update, change both values; the checksum is in the release's checksums.txt.
+          CRANE_VERSION=v0.22.1
+          CRANE_SHA256=0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
+          CRANE_ARCHIVE="$RUNNER_TEMP/crane.tar.gz"
+          curl -sSfL --retry 3 -o "$CRANE_ARCHIVE" \
+            "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz"
+          echo "${CRANE_SHA256}  ${CRANE_ARCHIVE}" | sha256sum --check --strict
+          sudo tar -xzf "$CRANE_ARCHIVE" -C /usr/local/bin crane
           crane auth login ghcr.io -u "${{ github.actor }}" -p "${{ secrets.GITHUB_TOKEN }}"
           crane auth login index.docker.io -u "${{ secrets.DOCKERHUB_USERNAME }}" -p "${{ secrets.DOCKERHUB_TOKEN }}"
 
