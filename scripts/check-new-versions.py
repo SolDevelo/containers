@@ -41,7 +41,7 @@ Exit codes
 ----------
   0  No new versions found (or --dry-run with findings)
   1  New versions found and notifications sent (useful in CI to flag the run)
-  2  Script error (bad arguments, missing paths, Slack post failed)
+  2  Script error (bad arguments, missing paths, Slack post failed, crash)
 """
 
 import argparse
@@ -49,6 +49,7 @@ import json
 import os
 import re
 import sys
+import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -385,4 +386,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        # Python exits with 1 on an uncaught exception, which here means "found".
+        traceback.print_exc()
+        sys.exit(2)

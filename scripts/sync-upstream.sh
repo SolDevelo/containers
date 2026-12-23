@@ -1004,6 +1004,23 @@ for local_dir in "${CHANGED[@]}"; do
   echo ""
 done
 
+# Some images always differ from upstream because of our intentional changes, so
+# there may be nothing to commit. That is only a clean result when no file needs
+# review: a conflict kept at our version leaves no diff either.
+if git diff --cached --quiet; then
+  git checkout --quiet -
+  git branch --quiet -d "$BRANCH"
+  if [[ ${#MANUAL_REVIEW[@]} -eq 0 ]]; then
+    echo "Nothing to sync: the remaining differences are our own changes."
+    exit 0
+  fi
+  echo "ERROR: nothing was merged, but these files conflict with upstream and need manual review:" >&2
+  for f in "${MANUAL_REVIEW[@]}"; do
+    echo "[REVIEW] $f" >&2
+  done
+  exit 1
+fi
+
 git commit -m "chore: sync upstream bitnami changes"
 
 echo "Sync complete. Branch: ${BRANCH}"

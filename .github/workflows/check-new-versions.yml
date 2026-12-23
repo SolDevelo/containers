@@ -2,8 +2,9 @@ name: Check for New Upstream Versions
 
 on:
   schedule:
-    # Every day at 12 PM UTC
-    - cron: '0 12 * * *'
+    # Every day at 11:37 UTC. Not on the hour: GitHub delays and drops scheduled
+    # runs under high load, which includes the start of every hour.
+    - cron: '37 11 * * *'
   workflow_dispatch:
     inputs:
       no_major_check:
@@ -63,18 +64,15 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
+          rc=0
           python3 containers/scripts/check-new-versions.py \
             --containers-dir containers \
             --bitnami-dir     containers-bitnami/bitnami \
-            ${{ steps.flags.outputs.flags }}
-        # Exit 1 means "new versions found and notification sent" — not a workflow failure.
-        # Exit 2 means a real error. We flip the semantics here using continue-on-error
-        # and a follow-up step so CI stays green for expected "updates found" exits.
-        continue-on-error: true
-        id: check
-
-      - name: Fail on script error
-        if: steps.check.outcome == 'failure' && steps.check.conclusion == 'failure'
-        run: |
-          echo "check-new-versions.py exited with an unexpected error (exit code 2)."
-          exit 1
+            ${{ steps.flags.outputs.flags }} || rc=$?
+          # Exit 1 means "new versions found and notification sent" - not a failure.
+          # Anything else non-zero is a real error and must fail the run.
+          if [[ $rc -eq 1 ]]; then
+            echo "::notice::New upstream versions found, Slack notified."
+            exit 0
+          fi
+          exit "$rc"

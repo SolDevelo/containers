@@ -197,5 +197,4 @@ jobs:
       - name: No commits after apply
         if: steps.sync.outputs.has_changes == 'true' && steps.diff.outputs.has_commits == 'false'
         run: |
-          echo "Sync detected changes in check mode, but apply produced no commits ahead of main."
-          echo "Most likely: an existing branch was reused without new changes, or apply exited early before committing."
+          echo "Nothing to sync: the images only differ from upstream by our own changes. No PR created."
