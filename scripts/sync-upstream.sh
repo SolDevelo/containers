@@ -386,7 +386,9 @@ with open(tags_path, "w") as f:
 # ---------------------------------------------------------------------------
 # Python helper: sync docker-compose.yml from upstream, replacing
 # bitnami/{image_name} with soldevelo/{image_name} in image: fields.
-# Takes (upstream_path, image_name) and writes result to stdout.
+# For any other bitnami/ image in the file, keeps the soldevelo/ reference
+# (with its tag) that our copy uses for it.
+# Takes (upstream_path, image_name, [local_path]) and writes result to stdout.
 # ---------------------------------------------------------------------------
 PATCH_COMPOSE_IMAGE_PY='
 import sys, re
@@ -447,6 +449,30 @@ upstream_body = re.sub(
     r"\1soldevelo/\2",
     upstream_body,
 )
+
+# Keep our references to other images, e.g. soldevelo/kafka in the schema-registry
+# example: the bitnami/ ones are no longer on Docker Hub. When our file has several
+# references to the same image, they are matched in order.
+IMAGE_RE = re.compile(
+    r"(image:\s*[\x27\"]?)((?:docker\.io/)?(bitnami|soldevelo)/([^:\s\x27\"]+)(?::[^\s\x27\"]+)?)"
+)
+our_refs = {}
+if local_path:
+    try:
+        with open(local_path) as f:
+            for m in IMAGE_RE.finditer(f.read()):
+                if m.group(3) == "soldevelo":
+                    our_refs.setdefault(m.group(4), []).append(m.group(2))
+    except OSError:
+        pass
+
+def keep_our_ref(m):
+    refs = our_refs.get(m.group(4))
+    if m.group(3) != "bitnami" or not refs:
+        return m.group(0)
+    return m.group(1) + (refs.pop(0) if len(refs) > 1 else refs[0])
+
+upstream_body = IMAGE_RE.sub(keep_our_ref, upstream_body)
 
 sys.stdout.writelines(our_header)
 sys.stdout.write(upstream_body)
