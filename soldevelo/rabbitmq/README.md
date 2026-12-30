@@ -13,7 +13,7 @@ docker run --name rabbitmq docker.io/soldevelo/rabbitmq:latest
 Using Docker Compose:
 
 ```console
-curl -sSL https://raw.githubusercontent.com/soldevelo/containers/main/soldevelo/rabbitmq/4.3/debian-12/docker-compose.yml > docker-compose.yml
+curl -sSL https://raw.githubusercontent.com/soldevelo/containers/main/soldevelo/rabbitmq/4.4/debian-12/docker-compose.yml > docker-compose.yml
 docker compose up -d
 ```
 
@@ -27,14 +27,14 @@ Or build it yourself:
 
 ```console
 git clone https://github.com/soldevelo/containers.git
-cd containers/soldevelo/rabbitmq/4.3/debian-12
+cd containers/soldevelo/rabbitmq/4.4/debian-12
 docker build -t soldevelo/rabbitmq:latest .
 ```
 
 ## Using docker-compose
 
 ```console
-curl -sSL https://raw.githubusercontent.com/soldevelo/containers/main/soldevelo/rabbitmq/4.3/debian-12/docker-compose.yml > docker-compose.yml
+curl -sSL https://raw.githubusercontent.com/soldevelo/containers/main/soldevelo/rabbitmq/4.4/debian-12/docker-compose.yml > docker-compose.yml
 docker compose up -d
 ```
 

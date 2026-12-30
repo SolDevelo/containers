@@ -13,6 +13,7 @@ soldevelo/postgresql-repmgr/18/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187
 soldevelo/postgresql/18/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187a
 soldevelo/prometheus/3.15/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187a
 soldevelo/rabbitmq/4.3/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187a
+soldevelo/rabbitmq/4.4/debian-12 cfc7e43a85c0a5416a15720101bea6445f925ef4
 soldevelo/redis/8.10/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187a
 soldevelo/schema-registry/8.3/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187a
 soldevelo/zookeeper/3.9/debian-12 157d96d2b4c99d08a9903389b0019d3fa12c187a
